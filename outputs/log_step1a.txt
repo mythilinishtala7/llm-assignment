@@ -1,0 +1,20 @@
+Found 6 source PDFs in pdfs/
+
+  NIST.SP.800-128_Configuration_Management.pdf            pages_total=  99 pages_used= 70 chars=  221748 -> domain_corpus_raw/NIST.SP.800-128_Configuration_Management.txt
+  NIST.SP.800-40r4_Patch_Management.pdf                   pages_total=  28 pages_used= 28 chars=   74648 -> domain_corpus_raw/NIST.SP.800-40r4_Patch_Management.txt
+  NIST.SP.800-46r2_Remote_Access_VPN_Telework.pdf         pages_total=  53 pages_used= 53 chars=  177255 -> domain_corpus_raw/NIST.SP.800-46r2_Remote_Access_VPN_Telework.txt
+  NIST.SP.800-61r2_Incident_Handling_Guide.pdf            pages_total=  80 pages_used= 70 chars=  208207 -> domain_corpus_raw/NIST.SP.800-61r2_Incident_Handling_Guide.txt
+  NIST.SP.800-63-3_Digital_Identity_Guidelines.pdf        pages_total=  76 pages_used= 70 chars=  147075 -> domain_corpus_raw/NIST.SP.800-63-3_Digital_Identity_Guidelines.txt
+  Ubuntu_Server_Guide_latest.pdf                          pages_total=1221 pages_used= 70 chars=  118641 -> domain_corpus_raw/Ubuntu_Server_Guide_latest.txt
+
+=== Step 1a summary: raw extraction ===
+file                                                     total_pages  pages_used     chars
+NIST.SP.800-128_Configuration_Management.pdf                      99          70    221748
+NIST.SP.800-40r4_Patch_Management.pdf                             28          28     74648
+NIST.SP.800-46r2_Remote_Access_VPN_Telework.pdf                   53          53    177255
+NIST.SP.800-61r2_Incident_Handling_Guide.pdf                      80          70    208207
+NIST.SP.800-63-3_Digital_Identity_Guidelines.pdf                  76          70    147075
+Ubuntu_Server_Guide_latest.pdf                                  1221          70    118641
+
+Total raw documents (PDFs) extracted: 6
+Total raw characters: 947,574

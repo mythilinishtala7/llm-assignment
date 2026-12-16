@@ -1,0 +1,1 @@
+1  1 Purpose This section is informative. This recommendation and its companion volumes, Special Publication (SP) 800-63A, SP 800- 63B, and SP 800-63C, provide technical guidelines to agencies for the implementation of digital authentication.

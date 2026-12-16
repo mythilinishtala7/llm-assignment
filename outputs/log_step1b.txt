@@ -1,0 +1,12 @@
+Step 1 cleaning pipeline - source: 6 raw PDFs -> 353 paragraph-level documents after chunking
+
+[1] Length filter   (25-600 words):   353 ->   329  (removed 24)
+[2] Non-prose/boilerplate filter :   329 ->   319  (removed 10)
+[3] Deduplication               :   319 ->   319  (removed 0)
+[4] Language filter (English)    :   319 ->   319  (removed 0)
+
+Greatest impact step: length_filter (removed 24 documents)
+Inference: 'length_filter' removed the most documents (24). The length filter catches short structural fragments per page (running headers, lone page numbers, section-heading-only pages). The non-prose/boilerplate filter (added beyond the minimum spec) catches table-of-contents, index and dense reference-list pages, which pdfplumber extracts as mostly dots/digits rather than prose (e.g. alpha_ratio<0.55 or dot_ratio>0.15) - these pages would otherwise teach the model to generate ToC-style noise during CPT. Deduplication removes 0 documents: each source is a curated, professionally authored government/vendor publication (NIST SPs, Ubuntu Server Guide) where no two pages repeat identical content verbatim, unlike large web-scraped CPT corpora (e.g. C4, RedPajama) where dedup is typically the dominant filter. The language filter removes 0 documents because every source was deliberately chosen as English-only technical documentation, so it acts as a correctness safeguard rather than one expected to fire here.
+
+Final cleaned corpus: 319 documents written to domain_corpus/
+Report saved to outputs/step1_cleaning_report.json

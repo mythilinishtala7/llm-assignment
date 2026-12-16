@@ -1,0 +1,14 @@
+{
+  "total_pairs": 304,
+  "train_pairs": 243,
+  "eval_pairs": 61,
+  "topic_counts": {
+    "identity & authentication (NIST SP 800-63-3)": 61,
+    "incident handling (NIST SP 800-61r2)": 57,
+    "remote access / VPN security (NIST SP 800-46r2)": 35,
+    "configuration/change management (NIST SP 800-128)": 62,
+    "Linux server administration (Ubuntu Server Guide)": 66,
+    "patch management (NIST SP 800-40r4)": 23
+  },
+  "method": "heuristic/template-based generation from cleaned domain_corpus text (no external LLM call); response = source paragraph's own sentences re-numbered into step format."
+}

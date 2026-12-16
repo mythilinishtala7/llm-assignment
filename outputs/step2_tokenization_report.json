@@ -1,0 +1,19 @@
+{
+  "model_tokenizer": "TinyLlama/TinyLlama_v1.1",
+  "seq_len": 2048,
+  "total_documents": 319,
+  "total_tokens_all_documents_with_bos_eos": 182789,
+  "average_document_length_tokens": 573.0,
+  "train": {
+    "n_documents": 288,
+    "total_tokens_in_stream": 165888,
+    "n_packed_sequences": 81,
+    "seq_len": 2048
+  },
+  "eval": {
+    "n_documents": 31,
+    "total_tokens_in_stream": 14336,
+    "n_packed_sequences": 7,
+    "seq_len": 2048
+  }
+}
