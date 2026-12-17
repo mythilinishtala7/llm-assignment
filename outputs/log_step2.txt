@@ -1,15 +1,14 @@
-[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
-Tokenizer: TinyLlama/TinyLlama_v1.1  vocab_size=32000  bos=<s>(1)  eos=</s>(2)
+Tokenizer: Qwen/Qwen2.5-1.5B  vocab_size=151643  bos=<|endoftext|>(151643)  eos=<|endoftext|>(151643)
 
 Document split (held out BEFORE training, never seen during CPT): 288 train docs / 31 eval docs (9.7%)
 
-[train] 288 documents -> 165,888 tokens -> 81 packed sequences of 2048 tokens -> packed_dataset/train.parquet
+[train] 288 documents -> 147,456 tokens -> 72 packed sequences of 2048 tokens -> packed_dataset/train.parquet
 
-[eval] 31 documents -> 14,336 tokens -> 7 packed sequences of 2048 tokens -> packed_dataset/eval.parquet
+[eval] 31 documents -> 12,288 tokens -> 6 packed sequences of 2048 tokens -> packed_dataset/eval.parquet
 
 === Step 2 summary ===
 Total documents (train+eval): 319
-Total tokens across all documents (incl. BOS/EOS): 182,789
-Average document length: 573.0 tokens
-Packed sequences -> train: 81, eval: 7
+Total tokens across all documents (incl. BOS/EOS): 162,079
+Average document length: 508.1 tokens
+Packed sequences -> train: 72, eval: 6
 Report saved to outputs/step2_tokenization_report.json

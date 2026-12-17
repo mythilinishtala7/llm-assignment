@@ -15,7 +15,7 @@
 
 ## Model / tokenizer
 
-`TinyLlama/TinyLlama_v1.1` (1.1B params, Llama architecture, 32k-vocab tokenizer, 2048 context) — chosen to fit a free Colab T4 for both full CPT and 4-bit QLoRA.
+`Qwen/Qwen2.5-1.5B` (~1.5B params, Qwen2 architecture, 151,936-slot BPE tokenizer, 2048-token packing length used here although the model natively supports up to 131,072) — chosen to fit a free Colab T4 for both full CPT and 4-bit QLoRA. Ships with a built-in ChatML chat template, so no manual template work is needed in Part B2.
 
 ## Status
 

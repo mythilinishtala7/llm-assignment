@@ -2,11 +2,15 @@
 Assignment 1A - Step 2: Tokenization & packed dataset.
 
 Model / tokenizer used throughout the whole assignment (Part A + Part B):
-    TinyLlama/TinyLlama_v1.1   (1.1B params, Llama architecture, 32k-vocab
-    Llama tokenizer with real <s>/</s> special tokens, 2048 context window.
-    Chosen for a free Colab T4 (16GB): fits comfortably in bf16 with room
-    left over for gradient checkpointing, optimizer states and, in Part B,
-    4-bit QLoRA.)
+    Qwen/Qwen2.5-1.5B   (~1.5B params, Qwen2 architecture, 151,936-slot
+    vocab BPE tokenizer. Unlike Llama-family tokenizers, Qwen2's tokenizer
+    has no distinct BOS token - tokenizer.bos_token_id is None - it uses
+    the single <|endoftext|> token (id 151643) as both boundary marker, so
+    that same id is used for both BOS and EOS below. 2048 is used as the
+    packing sequence length for this assignment's compute budget even
+    though the model natively supports up to 131,072 context. Chosen for a
+    free Colab T4 (16GB): fits comfortably in bf16 with room left over for
+    gradient checkpointing, optimizer states and, in Part B, 4-bit QLoRA.)
 
 Pipeline:
   1. Load the pretrained tokenizer (never trained/modified).
@@ -32,7 +36,7 @@ import random
 import pandas as pd
 from transformers import AutoTokenizer
 
-MODEL_NAME = "TinyLlama/TinyLlama_v1.1"
+MODEL_NAME = "Qwen/Qwen2.5-1.5B"
 SEQ_LEN = 2048  # == model max_position_embeddings
 EVAL_FRACTION = 0.10
 SEED = 42
@@ -54,8 +58,13 @@ def pack(token_id_lists, seq_len):
 
 def main():
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    bos_id, eos_id = tokenizer.bos_token_id, tokenizer.eos_token_id
-    print(f"Tokenizer: {MODEL_NAME}  vocab_size={tokenizer.vocab_size}  bos={tokenizer.bos_token}({bos_id})  eos={tokenizer.eos_token}({eos_id})")
+    eos_id = tokenizer.eos_token_id
+    # Qwen2's tokenizer has no dedicated BOS token (tokenizer.bos_token_id is
+    # None); its own config.bos_token_id equals config.eos_token_id (151643,
+    # <|endoftext|>), so we reuse eos_id as the BOS marker too.
+    bos_id = eos_id
+    print(f"Tokenizer: {MODEL_NAME}  vocab_size={tokenizer.vocab_size}  "
+          f"bos=<|endoftext|>({bos_id})  eos={tokenizer.eos_token}({eos_id})")
 
     doc_paths = sorted(p for p in CORPUS_DIR.glob("*.txt"))
     rng = random.Random(SEED)

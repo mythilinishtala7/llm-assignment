@@ -42,12 +42,17 @@ authentication, Linux server administration) so it can generate structured,
 policy-aligned resolution procedures for Tier-1/Tier-2 tickets.
 
 **Model / tokenizer (used identically throughout Part A and Part B):**
-`TinyLlama/TinyLlama_v1.1` - 1.1B parameters, Llama architecture, 32k-vocab
-Llama tokenizer with real `<s>`/`</s>` special tokens, 2048-token context
-window. Chosen for a **free Colab T4 (16GB)**: it fits comfortably in
-bfloat16 with gradient checkpointing, leaves headroom for the optimizer
-state, and - critically for Part B - still has room for a 4-bit NF4 QLoRA
-load plus LoRA adapter gradients.
+`Qwen/Qwen2.5-1.5B` - ~1.5B parameters, Qwen2 architecture, 151,936-slot
+BPE tokenizer. Unlike Llama-family tokenizers, Qwen2 has no dedicated BOS
+token - it uses a single `<|endoftext|>` token (id 151643) as both the
+document-boundary marker and the EOS token. 2048 tokens is used as the
+packing sequence length for this assignment's compute budget, even though
+the model natively supports up to 131,072 context. Chosen for a **free
+Colab T4 (16GB)**: it fits comfortably in bfloat16 with gradient
+checkpointing, leaves headroom for the optimizer state, and - critically
+for Part B - still has room for a 4-bit NF4 QLoRA load plus LoRA adapter
+gradients. It also already ships with a built-in ChatML `chat_template` on
+the base checkpoint, so Part B2 needs no manual template work.
 
 **Domain corpus sources** (all free, English, no login required - picked and
 verified by directly checking HTTP download links before committing to
@@ -374,13 +379,18 @@ md("""
 ---
 ## Step 2 - Tokenization & Packed Dataset [2 Marks]
 
-Reusing the pretrained `TinyLlama/TinyLlama_v1.1` tokenizer as-is (never
-retrained). Each document is tokenized with `add_special_tokens=False`, then
-explicitly wrapped with `<s>` (BOS) ... `</s>` (EOS) to mark document
-boundaries, before all documents' token ids are concatenated into one flat
-stream and sliced into fixed `SEQ_LEN=2048` chunks (the model's context
-window) - this is sequence packing: no padding token is ever used, so every
-position in every training batch does useful work.
+Reusing the pretrained `Qwen/Qwen2.5-1.5B` tokenizer as-is (never retrained).
+Each document is tokenized with `add_special_tokens=False`, then explicitly
+wrapped with a boundary token at the start and end to mark document
+boundaries. Qwen2's tokenizer has **no dedicated BOS token**
+(`tokenizer.bos_token_id` is `None`) - its own `config.bos_token_id` equals
+`config.eos_token_id` (151643, `<|endoftext|>`), so that single token is
+used as both the BOS and EOS marker here. All documents' token ids are then
+concatenated into one flat stream and sliced into fixed `SEQ_LEN=2048`
+chunks (well under the model's native 131,072-token context - 2048 is
+chosen to match this assignment's compute budget) - this is sequence
+packing: no padding token is ever used, so every position in every training
+batch does useful work.
 
 10% of the cleaned documents are held out **at the document level, before
 packing** as an evaluation split, so Step 5's perplexity is computed on text
@@ -391,7 +401,7 @@ code("""
 import pandas as pd, random
 from transformers import AutoTokenizer
 
-MODEL_NAME = "TinyLlama/TinyLlama_v1.1"
+MODEL_NAME = "Qwen/Qwen2.5-1.5B"
 SEQ_LEN = 2048
 EVAL_FRACTION = 0.10
 SEED = 42
@@ -400,8 +410,9 @@ PACKED_DIR = pathlib.Path("packed_dataset")
 PACKED_DIR.mkdir(exist_ok=True)
 
 tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-bos_id, eos_id = tokenizer.bos_token_id, tokenizer.eos_token_id
-print(f"Tokenizer: {MODEL_NAME}  vocab_size={tokenizer.vocab_size}  bos={tokenizer.bos_token}({bos_id})  eos={tokenizer.eos_token}({eos_id})")
+eos_id = tokenizer.eos_token_id
+bos_id = eos_id  # Qwen2 has no dedicated BOS token; reuse <|endoftext|> for both
+print(f"Tokenizer: {MODEL_NAME}  vocab_size={tokenizer.vocab_size}  bos=<|endoftext|>({bos_id})  eos={tokenizer.eos_token}({eos_id})")
 
 doc_paths = sorted(CORPUS_DIR.glob("*.txt"))
 rng = random.Random(SEED)
@@ -455,13 +466,15 @@ print(f"Packed sequences -> train: {stats['train']['n_packed_sequences']}, eval:
     execution_count=3)
 
 md("""
-**Inference (Step 2).** 319 cleaned documents -> 182,789 tokens total
-(avg. 573.0 tokens/doc, consistent with the ~120-240-word paragraph-merge
-target from Step 1) -> 81 train + 7 eval packed sequences of 2048 tokens.
-This is a small, assignment-scale CPT corpus (~166K training tokens); it is
-enough to demonstrate the full CPT loss-decrease/plateau behavior in Step 4,
-but a production ITSM CPT run would use orders of magnitude more documents
-(full ITIL/ServiceNow/Intune doc sets, ticket histories, runbooks) for a
+**Inference (Step 2).** 319 cleaned documents -> 162,079 tokens total
+(avg. 508.1 tokens/doc - noticeably fewer than with a Llama-family
+tokenizer on the same text, since Qwen2's larger 151,936-slot BPE
+vocabulary represents common English/technical text more compactly) ->
+72 train + 6 eval packed sequences of 2048 tokens. This is a small,
+assignment-scale CPT corpus (~147K training tokens); it is enough to
+demonstrate the full CPT loss-decrease/plateau behavior in Step 4, but a
+production ITSM CPT run would use orders of magnitude more documents (full
+ITIL/ServiceNow/Intune doc sets, ticket histories, runbooks) for a
 materially larger domain-adaptation effect.
 """)
 
@@ -484,7 +497,7 @@ code("""
 import torch
 from transformers import AutoModelForCausalLM, AutoConfig
 
-MODEL_NAME = "TinyLlama/TinyLlama_v1.1"
+MODEL_NAME = "Qwen/Qwen2.5-1.5B"
 
 config = AutoConfig.from_pretrained(MODEL_NAME)
 model = AutoModelForCausalLM.from_pretrained(
@@ -493,7 +506,7 @@ model = AutoModelForCausalLM.from_pretrained(
     device_map="cuda",
 )
 model.gradient_checkpointing_enable()
-tokenizer.pad_token = tokenizer.eos_token  # Llama tokenizer has no pad token by default
+tokenizer.pad_token = tokenizer.eos_token  # defensive; Qwen2's tokenizer already defaults pad_token to <|endoftext|>
 
 # --- parameter count ---
 n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -510,12 +523,16 @@ print(f"Hidden size:                            {config.hidden_size}")
 print(f"Head dimension:                         {config.hidden_size // config.num_attention_heads}")
 print(f"Intermediate (MLP) size:                {config.intermediate_size}")
 print(f"Context window (max_position_embeddings): {config.max_position_embeddings}")
-print(f"Vocab size:                              {config.vocab_size}")
+print(f"Vocab size (config.vocab_size, == model embedding/lm_head rows): {config.vocab_size}")
+print(f"Tokenizer active vocab size (tokenizer.vocab_size):              {tokenizer.vocab_size}")
 
 # --- lm_head check ---
+# NOTE: compare against config.vocab_size, NOT tokenizer.vocab_size - Qwen2.5
+# pads its embedding/lm_head to 151,936 rows (a multiple of 256, for tensor-core
+# efficiency) even though the tokenizer only actively uses 151,643 of them.
 lm_head_out_features = model.lm_head.weight.shape[0]
-print(f"\\nlm_head output dim: {lm_head_out_features}  | tokenizer vocab size: {tokenizer.vocab_size}  "
-      f"| match: {lm_head_out_features == tokenizer.vocab_size}")
+print(f"\\nlm_head output dim: {lm_head_out_features}  | config.vocab_size: {config.vocab_size}  "
+      f"| match: {lm_head_out_features == config.vocab_size}")
 
 # --- baseline inference (BEFORE any CPT) on the 3 domain prompts ---
 DOMAIN_PROMPTS = [
@@ -544,19 +561,23 @@ with open("outputs/step3_baseline_generations.json", "w") as f:
 md("""
 **What to look for / inference template (fill in after running on Colab).**
 Decoder layers / heads / hidden size / head dim should match
-`TinyLlama_v1.1`'s published config (22 layers, 32 heads, hidden=2048,
-head_dim=64, 4 KV heads using GQA, vocab=32000, 2048 context - these are the
-values this notebook's config inspection should print). The analytic
-parameter count for this config (embedding + 22x(attn+MLP+norms) + final
-norm + untied lm_head) works out to **~1.10B**, matching the "1.1B" in the
-model's name - use this as a sanity check against the printed
-`n_total`. `lm_head` output dim must equal `vocab_size` (32000) - if it
-doesn't, something is misconfigured (e.g. a tokenizer/model mismatch).
-Expect the **pre-CPT baseline** to answer the 3 IT tickets in a generic,
-unstructured way (continuing the sentence conversationally, or trailing off)
-rather than with the policy-aligned numbered procedure style this task is
-being fine-tuned toward - that gap is exactly what Steps 4-5 and Part B
-should close.
+`Qwen2.5-1.5B`'s published config (28 layers, 12 attention heads with 2 KV
+heads using GQA, hidden=1536, head_dim=128, intermediate=8960, vocab=151936,
+131072 native context - these are the values this notebook's config
+inspection should print). The analytic parameter count for this config
+(28x(attn+MLP+norms) + tied embedding/lm_head + final norm) works out to
+**~1.5B**, matching the "1.5B" in the model's name - use this as a sanity
+check against the printed `n_total` (note `tie_word_embeddings=True` for
+this model, so the embedding matrix and `lm_head` share one set of weights
+rather than being counted twice). `lm_head` output dim must equal
+`config.vocab_size` (151936) - **not** `tokenizer.vocab_size` (151643):
+Qwen2.5 pads its vocab to a multiple of 256 for hardware efficiency, so a
+~300-row gap between the two is expected, not a bug. Expect the **pre-CPT
+baseline** to answer the 3 IT tickets in a generic, unstructured way
+(continuing the sentence conversationally, or trailing off) rather than
+with the policy-aligned numbered procedure style this task is being
+fine-tuned toward - that gap is exactly what Steps 4-5 and Part B should
+close.
 """)
 
 # ============================================================================
@@ -635,13 +656,13 @@ plt.figure(figsize=(8, 5))
 plt.plot(loss_history.steps, loss_history.losses, marker="o")
 plt.xlabel("Training step")
 plt.ylabel("Training loss")
-plt.title("CPT loss vs. training step - TinyLlama_v1.1 on IT-Helpdesk domain corpus")
+plt.title("CPT loss vs. training step - Qwen2.5-1.5B on IT-Helpdesk domain corpus")
 plt.grid(True, alpha=0.3)
 plt.savefig("outputs/step4_loss_curve.png", dpi=150, bbox_inches="tight")
 plt.show()
 
 print(f"First logged loss:  {loss_history.losses[0]:.3f}  (expect ~2-4 for a pretrained model; "
-      f"~10.8 would mean the model loaded with random weights - re-check Step 3)")
+      f"~11.9 would mean the model loaded with random weights - re-check Step 3)")
 print(f"Last logged loss:   {loss_history.losses[-1]:.3f}")
 print(f"Min logged loss:    {min(loss_history.losses):.3f}")
 """)
@@ -655,12 +676,12 @@ print(f"Saved CPT model + tokenizer to {CPT_DIR}/")
 
 md("""
 **What to look for / inference template.** The first logged loss should sit
-around **2-4** (TinyLlama_v1.1 is already a well-trained pretrained model;
-a value near random-init cross-entropy, `ln(vocab_size) ≈ ln(32000) ≈ 10.37`
+around **2-4** (`Qwen2.5-1.5B` is already a well-trained pretrained model;
+a value near random-init cross-entropy, `ln(vocab_size) ≈ ln(151936) ≈ 11.93`
 , would mean Step 3 accidentally loaded randomly-initialized weights instead
-of the pretrained checkpoint). Loss should decrease over the ~50-100 steps
+of the pretrained checkpoint). Loss should decrease over the ~40-50 steps
 this small corpus produces and then **plateau** once the model has
-memorized the limited domain text available (with only ~166K training
+memorized the limited domain text available (with only ~147K training
 tokens repeated over 5 epochs, some plateauing/slight overfitting on later
 epochs is expected and is a corpus-size limitation, not a training bug - a
 production run would use a much larger corpus and fewer epochs). If loss
@@ -895,7 +916,7 @@ all 6 source documents, roughly proportional to each source's page count in
 the cleaned corpus (Ubuntu Server Guide and NIST 800-128/800-63-3
 contribute the most, NIST 800-40r4 the fewest - it was the shortest source
 PDF at 28 pages). 304 pairs is an appropriate size for QLoRA-adapting a
-1.1B model on a free T4 in an assignment setting; every response is
+~1.5B model on a free T4 in an assignment setting; every response is
 directly traceable back to one specific cleaned document (see
 `outputs/instruction_dataset_with_provenance.jsonl` if traceability needs
 to be audited), satisfying "derived directly from your domain text".
@@ -911,14 +932,13 @@ md("""
 **GPU required - run on Colab T4.** Loads the **CPT checkpoint from Step 4**
 (`cpt_model_final/`) in 4-bit NF4 (via `bitsandbytes`), applies **Adapter B
 (Balanced)** - `r=16, alpha=32, target_modules=[q_proj, v_proj]` - a good
-quality/cost trade-off for a 1.1B model on a 16GB T4, and trains with
+quality/cost trade-off for a 1.5B model on a 16GB T4, and trains with
 `SFTTrainer` using a chat template.
 
-The base `TinyLlama_v1.1` tokenizer has no `chat_template` (it is a base,
-not an instruction-tuned, checkpoint) - the official ChatML-style template
-from `TinyLlama/TinyLlama-1.1B-Chat-v1.0` (same tokenizer/vocab family) is
-assigned onto our CPT tokenizer so the vocab stays identical throughout the
-whole assignment while still getting proper chat-turn formatting for SFT.
+Unlike a Llama-family base checkpoint, `Qwen2.5-1.5B`'s tokenizer already
+ships with a **built-in ChatML `chat_template`** even on the base (not
+instruction-tuned) model - so no manual template needs to be assigned here;
+the same tokenizer/vocab is simply reloaded from the CPT checkpoint as-is.
 """)
 code("""
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
@@ -928,20 +948,10 @@ from datasets import load_dataset
 
 CPT_DIR = "cpt_model_final"
 
-# Same tokenizer/vocab throughout - only adding the chat template that the
-# base checkpoint's tokenizer never had.
+# Same tokenizer/vocab throughout the whole assignment - Qwen2.5's tokenizer
+# already has a ChatML chat_template built in, so nothing further to set here.
 sft_tokenizer = AutoTokenizer.from_pretrained(CPT_DIR)
-sft_tokenizer.chat_template = (
-    "{% for message in messages %}\\n{% if message['role'] == 'user' %}\\n"
-    "{{ '<|user|>\\n' + message['content'] + eos_token }}\\n"
-    "{% elif message['role'] == 'system' %}\\n"
-    "{{ '<|system|>\\n' + message['content'] + eos_token }}\\n"
-    "{% elif message['role'] == 'assistant' %}\\n"
-    "{{ '<|assistant|>\\n'  + message['content'] + eos_token }}\\n"
-    "{% endif %}\\n{% if loop.last and add_generation_prompt %}\\n"
-    "{{ '<|assistant|>' }}\\n{% endif %}\\n{% endfor %}"
-)
-sft_tokenizer.pad_token = sft_tokenizer.eos_token
+assert sft_tokenizer.chat_template is not None, "expected a built-in chat_template on Qwen2.5"
 
 bnb_config = BitsAndBytesConfig(
     load_in_4bit=True,
@@ -1006,7 +1016,7 @@ print("Saved QLoRA adapter B (r=16, alpha=32, q_proj+v_proj) to qlora_adapter_B_
 md("""
 **Why Adapter B.** Adapter A (r=8) risks underfitting the mix of 6 topic
 styles in this corpus; Adapter C (r=32, +`o_proj`) uses meaningfully more
-VRAM and training time for a 1.1B model where B already has enough capacity
+VRAM and training time for a ~1.5B model where B already has enough capacity
 to learn the numbered-procedure response format - B is the documented
 "good quality/cost trade-off" choice and fits comfortably on a free T4
 alongside the already-loaded 4-bit base model.
